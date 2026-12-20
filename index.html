@@ -1,0 +1,1267 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Faiz–Enflasyon Simülatörü</title>
+<style>
+  /* ---------- Renkler ve genel görünüm ---------- */
+  :root {
+    color-scheme: light;
+    --zemin: #f6f5f2;
+    --kart: #fcfcfb;
+    --cizgi: #e3e1dc;
+    --yazi: #1d1d1b;
+    --yazi2: #52514e;
+    --soluk: #8a8984;
+    --faiz: #2a78d6;      /* politika faizi */
+    --enf: #eb6834;       /* enflasyon */
+    --kararsiz: #dcdad4;
+    --duz: #eef4fc;
+    --salinim: #dff3ea;
+    --iyi: #0f7b4f;
+    --kotu: #b42318;
+    --uyari-zemin: #fdf1ee;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--zemin); color: var(--yazi);
+    font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  header { padding: 24px 16px 8px; max-width: 1200px; margin: 0 auto; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  header p { margin: 0; color: var(--yazi2); }
+  main {
+    max-width: 1200px; margin: 0 auto; padding: 16px;
+    display: grid; grid-template-columns: 320px 1fr; gap: 16px; align-items: start;
+  }
+  @media (max-width: 860px) { main { grid-template-columns: 1fr; } }
+  main > section { min-width: 0; }
+  .kart {
+    background: var(--kart); border: 1px solid var(--cizgi); border-radius: 10px;
+    padding: 16px; margin-bottom: 16px;
+  }
+  h2 { font-size: 15px; margin: 0 0 12px; }
+  .not { font-size: 13px; color: var(--yazi2); margin: 4px 0 0; }
+
+  /* ---------- Girişler ---------- */
+  .hazir { display: flex; flex-wrap: wrap; gap: 6px; }
+  .hazir button, .dugme {
+    font: inherit; font-size: 13px; padding: 5px 10px; cursor: pointer;
+    border: 1px solid var(--cizgi); background: #fff; border-radius: 6px; color: var(--yazi);
+  }
+  .hazir button:hover, .dugme:hover { border-color: var(--faiz); }
+  .hazir button.secili { background: var(--yazi); color: #fff; border-color: var(--yazi); }
+  .alan { margin-bottom: 12px; }
+  .alan label { display: flex; justify-content: space-between; gap: 8px; font-size: 14px; }
+  .alan label span { color: var(--yazi2); font-size: 12px; }
+  .alan .satir { display: flex; gap: 8px; align-items: center; margin-top: 4px; }
+  .alan input[type=range] { flex: 1; min-width: 0; accent-color: var(--yazi); }
+  input[type=number], select {
+    font: inherit; font-size: 14px; padding: 3px 6px; background: #fff; color: var(--yazi);
+    border: 1px solid var(--cizgi); border-radius: 6px;
+  }
+  .alan input[type=number] { width: 78px; text-align: right; }
+
+  /* ---------- Grafik üstü kontroller ---------- */
+  .kontroller {
+    display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center;
+    padding: 10px 12px; margin-bottom: 12px; border: 1px solid var(--cizgi);
+    border-radius: 8px; background: #fff; font-size: 14px;
+  }
+  .kontroller label { display: inline-flex; align-items: center; gap: 6px; }
+  .kontroller input[type=number] { width: 64px; text-align: right; }
+  .kontroller .ayrac { width: 1px; align-self: stretch; background: var(--cizgi); }
+  .kontroller .sag { margin-left: auto; }
+
+  /* ---------- Sonuç kutuları ---------- */
+  .ozet { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+  @media (max-width: 600px) { .ozet { grid-template-columns: repeat(2, 1fr); } }
+  .kutu { border: 1px solid var(--cizgi); border-radius: 8px; padding: 10px 12px; background: #fff; }
+  .kutu .baslik { font-size: 12px; color: var(--yazi2); }
+  .kutu .deger { font-size: 20px; font-weight: 600; margin-top: 2px; font-variant-numeric: tabular-nums; }
+  .kutu .alt { font-size: 12px; color: var(--soluk); }
+  .durum { display: inline-flex; align-items: center; gap: 6px; }
+  .iyi { color: var(--iyi); } .kotu { color: var(--kotu); }
+  .uyari {
+    display: none; margin-top: 10px; padding: 10px 12px; border-radius: 8px;
+    background: var(--uyari-zemin); border: 1px solid #f3c7bd; font-size: 14px;
+  }
+  .uyari b { color: var(--kotu); }
+  .sok-sonuc { margin-top: 8px; font-size: 14px; }
+
+  table { border-collapse: collapse; width: 100%; font-size: 14px; font-variant-numeric: tabular-nums; }
+  th, td { padding: 6px 8px; border-bottom: 1px solid var(--cizgi); text-align: right; }
+  th:first-child, td:first-child { text-align: left; }
+  th { font-weight: 600; color: var(--yazi2); font-size: 13px; }
+
+  .iki { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 1000px) { .iki { grid-template-columns: 1fr; } }
+  .metrikler { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin: 12px 0; }
+  @media (max-width: 600px) { .metrikler { grid-template-columns: repeat(2, 1fr); } }
+
+  /* ---------- Grafikler ---------- */
+  .grafik-kap { position: relative; }
+  svg text { font: 12px system-ui, -apple-system, "Segoe UI", sans-serif; fill: var(--yazi2); }
+  .lejant { display: flex; gap: 6px 16px; flex-wrap: wrap; font-size: 13px; color: var(--yazi2); margin-bottom: 6px; align-items: center; }
+  .lejant span { display: inline-flex; align-items: center; gap: 6px; }
+  .lejant b { display: inline-block; width: 12px; height: 12px; border-radius: 3px; border: 1px solid var(--cizgi); }
+  .ipucu {
+    position: absolute; pointer-events: none; background: #fff; border: 1px solid var(--cizgi);
+    border-radius: 6px; padding: 6px 10px; font-size: 13px; box-shadow: 0 2px 8px rgba(0,0,0,.08);
+    display: none; white-space: nowrap; font-variant-numeric: tabular-nums; z-index: 2;
+  }
+  canvas { display: block; width: 100%; height: auto; cursor: crosshair; }
+  .formul { font-family: ui-monospace, Consolas, monospace; font-size: 13px; line-height: 1.8; color: var(--yazi); }
+  details summary { cursor: pointer; font-weight: 600; font-size: 14px; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Faiz–Enflasyon Simülatörü</h1>
+  <p>MAT4001 Bitirme Projesi · Türkiye'de politika faizinin dinamiği: fark denklemleriyle kararlılık analizi · Emre Hamatoğlu</p>
+</header>
+
+<main>
+  <!-- ================= SOL: GİRİŞLER ================= -->
+  <section>
+    <div class="kart">
+      <h2>Dönem</h2>
+      <div class="hazir" id="hazirlar"></div>
+    </div>
+
+    <div class="kart">
+      <h2>Senaryo</h2>
+      <div id="girisler"></div>
+      <p class="not" id="bitisNot" style="color:var(--kotu)"></p>
+    </div>
+
+    <div class="kart">
+      <h2>Veriden gelen değerler</h2>
+      <table><tbody id="veriTablo"></tbody></table>
+      <p class="not" id="veriNot"></p>
+    </div>
+
+    <div class="kart">
+      <details>
+        <summary>Gelişmiş ayarlar</summary>
+        <div style="margin-top:12px">
+      <div class="alan">
+        <label for="olcu"><b>Enflasyon ölçüsü</b></label>
+        <div class="satir"><select id="olcu" style="flex:1">
+          <option value="beklenti">Beklenen enflasyon (12 ay sonrası)</option>
+          <option value="gerceklesen">Gerçekleşen yıllık enflasyon</option>
+        </select></div>
+        <p class="not" id="olcuNot"></p>
+      </div>
+        </div>
+        <div id="gelismis"></div>
+        <p class="not">π* ve R kararlılığı etkilemez; yalnızca faiz ve enflasyonun hangi seviyeye oturacağını belirler. ρ'yu elle değiştirirseniz dönem seçimi kalkar.</p>
+      </details>
+    </div>
+  </section>
+
+  <!-- ================= SAĞ: SONUÇLAR ================= -->
+  <section>
+    <div class="kart">
+      <div class="ozet">
+        <div class="kutu"><div class="baslik">Sistemin durumu</div><div class="deger" id="oDurum"></div><div class="alt" id="oDurumAlt"></div></div>
+        <div class="kutu"><div class="baslik">En büyük |λ|</div><div class="deger" id="oMod"></div><div class="alt">1'den küçükse kararlı</div></div>
+        <div class="kutu"><div class="baslik" id="oSureBaslik">Yarı ömür</div><div class="deger" id="oSure"></div><div class="alt" id="oSureAlt"></div></div>
+        <div class="kutu"><div class="baslik" id="oKalanBaslik">Kalan sapma</div><div class="deger" id="oKalan"></div><div class="alt" id="oKalanAlt"></div></div>
+      </div>
+    </div>
+
+    <!-- ----- Ana grafik ----- -->
+    <div class="kart">
+      <h2 id="grafikBaslik">Simülasyon</h2>
+      <div class="kontroller">
+        <label>Karşılaştır:
+          <select id="karsilastir"><option value="">yok</option></select>
+        </label>
+        <span class="ayrac"></span>
+        <label><input type="checkbox" id="sokAcik"> Enflasyon şoku</label>
+        <label><select id="sokAy"></select></label>
+        <label><input type="number" id="sokBuyukluk" value="10" step="1" min="-30" max="30"> puan</label>
+        <button class="dugme sag" id="indir" type="button">Sonuçları indir (CSV)</button>
+      </div>
+      <div class="lejant" id="lejant"></div>
+      <div class="grafik-kap">
+        <svg id="cizgi" width="100%" viewBox="0 0 800 360" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Faiz ve enflasyonun geçmişi ve simülasyonu"></svg>
+        <div class="ipucu" id="ipucu"></div>
+      </div>
+      <p class="not" id="cizgiNot"></p>
+      <div class="sok-sonuc" id="sokSonuc"></div>
+      <div class="uyari" id="uyari"></div>
+    </div>
+
+    <!-- ----- Geriye dönük test ----- -->
+    <div class="kart">
+      <h2>Geriye dönük test: model geçmişi tutturuyor mu?</h2>
+      <div class="kontroller">
+        <label>Test:
+          <select id="testTur">
+            <option value="taylor">Faiz denklemi (Taylor kuralı)</option>
+            <option value="sistem">Tam sistem: en iyi β'yı bul</option>
+          </select>
+        </label>
+        <label>Dönem: <select id="testDonem"></select></label>
+        <label>Enflasyon ölçüsü:
+          <select id="testOlcu">
+            <option value="beklenti">beklenen enflasyon</option>
+            <option value="gerceklesen">gerçekleşen enflasyon</option>
+          </select>
+        </label>
+      </div>
+      <div id="testIcerik">
+        <div class="metrikler">
+          <div class="kutu"><div class="baslik">Ortalama mutlak hata</div><div class="deger" id="tOrt"></div><div class="alt">model faizi ile gerçek faiz arası</div></div>
+          <div class="kutu"><div class="baslik">En büyük hata</div><div class="deger" id="tMaks"></div><div class="alt" id="tMaksAlt"></div></div>
+          <div class="kutu"><div class="baslik">Dönemin φ'si</div><div class="deger" id="tPhi"></div><div class="alt" id="tPhiAlt"></div></div>
+          <div class="kutu"><div class="baslik">Ay sayısı</div><div class="deger" id="tN"></div><div class="alt" id="tNAlt"></div></div>
+        </div>
+        <div class="lejant">
+          <span><svg width="22" height="8"><line x1="0" x2="22" y1="4" y2="4" stroke="#2a78d6" stroke-width="2.5"/></svg>Gerçek politika faizi</span>
+          <span><svg width="22" height="8"><line x1="0" x2="22" y1="4" y2="4" stroke="#2a78d6" stroke-width="2" stroke-dasharray="5 3"/></svg>Modelin ürettiği faiz</span>
+          <span><svg width="22" height="8"><line x1="0" x2="22" y1="4" y2="4" stroke="#eb6834" stroke-width="1.5"/></svg>Modele verilen enflasyon (bilinen dizi)</span>
+        </div>
+        <div class="grafik-kap">
+          <svg id="testGrafik" width="100%" viewBox="0 0 800 310" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Geriye dönük test grafiği"></svg>
+          <div class="ipucu" id="testIpucu"></div>
+        </div>
+        <p class="not">Model, enflasyonu bilinen bir dizi olarak alır (Bölüm 3.2) ve dönemin ilk ayından başlayıp faizi kendi denklemiyle ay ay üretir; gerçek faize hiç bakmaz. Parametreler aynı dönemden tahmin edildiği için bu bir örneklem içi testtir. β veriden tahmin edilemediği için enflasyon denklemi bu şekilde test edilemez.</p>
+      </div>
+      <p class="not" id="testYok" style="display:none"></p>
+
+      <div id="sistemIcerik" style="display:none">
+        <div class="metrikler">
+          <div class="kutu"><div class="baslik">Geçmişe en iyi uyan β</div><div class="deger" id="sBeta"></div><div class="alt" id="sBetaAlt"></div></div>
+          <div class="kutu"><div class="baslik">Faiz hatası (ortalama)</div><div class="deger" id="sHataR"></div><div class="alt">puan</div></div>
+          <div class="kutu"><div class="baslik">Enflasyon hatası (ortalama)</div><div class="deger" id="sHataP"></div><div class="alt">puan</div></div>
+          <div class="kutu"><div class="baslik">Bu β ile sistem</div><div class="deger" id="sDurum"></div><div class="alt" id="sDurumAlt"></div></div>
+        </div>
+        <div class="lejant">
+          <span><svg width="22" height="8"><line x1="0" x2="22" y1="4" y2="4" stroke="#2a78d6" stroke-width="2.5"/></svg>Gerçek faiz</span>
+          <span><svg width="22" height="8"><line x1="0" x2="22" y1="4" y2="4" stroke="#2a78d6" stroke-width="2" stroke-dasharray="5 3"/></svg>Model faizi</span>
+          <span><svg width="22" height="8"><line x1="0" x2="22" y1="4" y2="4" stroke="#eb6834" stroke-width="2.5"/></svg><span id="sEnfAd">Gerçek enflasyon</span></span>
+          <span><svg width="22" height="8"><line x1="0" x2="22" y1="4" y2="4" stroke="#eb6834" stroke-width="2" stroke-dasharray="5 3"/></svg>Model enflasyonu</span>
+        </div>
+        <div class="grafik-kap">
+          <svg id="sistemGrafik" width="100%" viewBox="0 0 800 310" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Tam sistem geriye dönük test grafiği"></svg>
+          <div class="ipucu" id="sistemIpucu"></div>
+        </div>
+        <h2 style="margin-top:16px">Hangi β geçmişe ne kadar uyuyor?</h2>
+        <div class="grafik-kap">
+          <svg id="profilGrafik" width="100%" viewBox="0 0 800 230" preserveAspectRatio="xMidYMid meet" role="img" aria-label="β değerine göre hata"></svg>
+          <div class="ipucu" id="profilIpucu"></div>
+        </div>
+        <p class="not" id="profilNot"></p>
+        <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:12px">
+          <button class="dugme" id="betaAktar" type="button" style="font-weight:600">Bu β ile geleceği çalıştır</button>
+          <span class="not" id="betaAktarNot"></span>
+        </div>
+        <p class="not" style="margin-top:12px">Model dönemin ilk ayındaki gerçek faiz ve enflasyondan başlar; sonra iki denklemi birlikte çalıştırarak her ikisini de ay ay kendisi üretir, gerçek verilere hiç bakmaz. ρ, φ ve c veriden tahmin edilir; β ve denge reel faizi R, yüzlerce değer denenerek geçmişe en iyi uyacak şekilde seçilir (kalibrasyon). Bu da bir örneklem içi testtir: geçmişe uyması geleceği doğru tahmin edeceğini garanti etmez.</p>
+      </div>
+    </div>
+
+    <div class="iki">
+      <div class="kart">
+        <h2>Kararlılık haritası (seçili β için)</h2>
+        <div class="lejant">
+          <span><b style="background:var(--kararsiz)"></b>Kararsız</span>
+          <span><b style="background:var(--duz)"></b>Kararlı (düz)</span>
+          <span><b style="background:var(--salinim)"></b>Kararlı (salınımlı)</span>
+        </div>
+        <canvas id="harita" width="760" height="600" aria-label="Kararlılık haritası"></canvas>
+        <p class="not">Siyah nokta seçili (φ, ρ) değeridir. Haritaya tıklayarak φ ve ρ'yu değiştirebilirsiniz.</p>
+      </div>
+
+      <div class="kart">
+        <h2>Matematik</h2>
+        <table><tbody id="matTablo"></tbody></table>
+        <h2 style="margin-top:16px">Lemma 2.8.1 koşulları</h2>
+        <table><tbody id="lemmaTablo"></tbody></table>
+      </div>
+    </div>
+
+    <div class="iki">
+      <div class="kart">
+        <h2>β'ya duyarlılık (seçili φ ve ρ ile)</h2>
+        <table>
+          <thead><tr><th>β</th><th>Durum</th><th>|λ|</th><th>Yarı ömür / ikiye katlanma</th></tr></thead>
+          <tbody id="betaTablo"></tbody>
+        </table>
+      </div>
+      <div class="kart">
+        <h2 id="tabloBaslik">Yıl sonu değerleri (Aralık)</h2>
+        <table>
+          <thead><tr><th id="tabloIlkSutun">Yıl</th><th>Faiz (%)</th><th id="tabloEnf">Enflasyon (%)</th><th>TCMB tahmini (%)</th></tr></thead>
+          <tbody id="yilTablo"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="kart">
+      <details>
+        <summary>Kullanılan denklemler</summary>
+        <div class="formul">
+          r(t) = ρ·r(t−1) + (1−ρ)·[c + φ·π(t)] &nbsp;&nbsp;(Taylor kuralı)<br>
+          π(t) − π(t−1) = d − β·[r(t−1) − π(t−1)] &nbsp;&nbsp;(enflasyon denklemi)<br>
+          λ² − T·λ + D = 0, &nbsp; T = ρ + 1 + β − (1−ρ)·φ·β, &nbsp; D = ρ·(1+β)<br>
+          Denge: π* ve reel faiz R = r* − π* verildiğinde c = π* + R − φ·π*, d = β·R<br>
+          Yarı ömür = ln 0,5 / ln|λ|, &nbsp; ikiye katlanma = ln 2 / ln|λ| (ay)<br>
+          Şok: seçilen ayda π(t) değerine verilen büyüklük eklenir; sistem oradan kendi denklemiyle devam eder.
+        </div>
+        <p class="not">Bu bir tahmin aracı değildir; seçilen parametreler sürerse sistemin nasıl davranacağını gösteren bir senaryo aracıdır.</p>
+      </details>
+    </div>
+  </section>
+</main>
+
+<script>
+// 12_arayuz_veri.py tarafından otomatik oluşturuldu. Elle değiştirmeyin.
+const VERI = {"tarih": "2026-10", "faiz": 36.0, "enf": 29.77, "gecmis": [["2010-01", 6.5, null, null], ["2010-02", 6.5, null, null], ["2010-03", 6.5, null, null], ["2010-04", 6.5, null, null], ["2010-05", 7.0, null, null], ["2010-06", 7.0, null, null], ["2010-07", 7.0, null, null], ["2010-08", 7.0, null, null], ["2010-09", 7.0, null, null], ["2010-10", 7.0, null, null], ["2010-11", 7.0, null, null], ["2010-12", 6.5, null, null], ["2011-01", 6.25, 4.9, null], ["2011-02", 6.25, 4.16, null], ["2011-03", 6.25, 3.99, null], ["2011-04", 6.25, 4.26, null], ["2011-05", 6.25, 7.17, null], ["2011-06", 6.25, 6.24, null], ["2011-07", 6.25, 6.31, null], ["2011-08", 5.75, 6.65, null], ["2011-09", 5.75, 6.15, null], ["2011-10", 5.75, 7.66, null], ["2011-11", 5.75, 9.48, null], ["2011-12", 5.75, 10.45, null], ["2012-01", 5.75, 10.61, null], ["2012-02", 5.75, 10.43, null], ["2012-03", 5.75, 10.43, null], ["2012-04", 5.75, 11.14, null], ["2012-05", 5.75, 8.28, null], ["2012-06", 5.75, 8.87, null], ["2012-07", 5.75, 9.07, null], ["2012-08", 5.75, 8.88, null], ["2012-09", 5.75, 9.19, null], ["2012-10", 5.75, 7.8, null], ["2012-11", 5.75, 6.37, null], ["2012-12", 5.5, 6.16, null], ["2013-01", 5.5, 7.31, null], ["2013-02", 5.5, 7.03, null], ["2013-03", 5.5, 7.29, null], ["2013-04", 5.0, 6.13, null], ["2013-05", 4.5, 6.51, null], ["2013-06", 4.5, 8.3, null], ["2013-07", 4.5, 8.88, null], ["2013-08", 4.5, 8.17, null], ["2013-09", 4.5, 7.88, null], ["2013-10", 4.5, 7.71, null], ["2013-11", 4.5, 7.32, null], ["2013-12", 4.5, 7.4, null], ["2014-01", 10.0, 7.75, null], ["2014-02", 10.0, 7.89, null], ["2014-03", 10.0, 8.39, null], ["2014-04", 10.0, 9.38, null], ["2014-05", 9.5, 9.66, null], ["2014-06", 8.75, 9.16, null], ["2014-07", 8.25, 9.32, null], ["2014-08", 8.25, 9.54, null], ["2014-09", 8.25, 8.86, null], ["2014-10", 8.25, 8.96, null], ["2014-11", 8.25, 9.15, null], ["2014-12", 8.25, 8.17, null], ["2015-01", 7.75, 7.24, 6.81], ["2015-02", 7.5, 7.55, 6.69], ["2015-03", 7.5, 7.61, 6.78], ["2015-04", 7.5, 7.91, 6.91], ["2015-05", 7.5, 8.09, 6.85], ["2015-06", 7.5, 7.2, 7.0], ["2015-07", 7.5, 6.81, 7.05], ["2015-08", 7.5, 7.14, 7.04], ["2015-09", 7.5, 7.95, 7.25], ["2015-10", 7.5, 7.58, 7.34], ["2015-11", 7.5, 8.1, 7.42], ["2015-12", 7.5, 8.81, 7.56], ["2016-01", 7.5, 9.58, 7.92], ["2016-02", 7.5, 8.78, 7.96], ["2016-03", 7.5, 7.46, 7.89], ["2016-04", 7.5, 6.57, 7.78], ["2016-05", 7.5, 6.58, 7.81], ["2016-06", 7.5, 7.64, 7.6], ["2016-07", 7.5, 8.79, 7.59], ["2016-08", 7.5, 8.05, 7.61], ["2016-09", 7.5, 7.28, 7.62], ["2016-10", 7.5, 7.16, 7.61], ["2016-11", 8.0, 7.0, 7.87], ["2016-12", 8.0, 8.53, 8.04], ["2017-01", 8.0, 9.22, 8.19], ["2017-02", 8.0, 10.13, 8.21], ["2017-03", 8.0, 11.29, 8.15], ["2017-04", 8.0, 11.87, 8.27], ["2017-05", 8.0, 11.72, 8.41], ["2017-06", 8.0, 10.9, 8.32], ["2017-07", 8.0, 9.79, 8.41], ["2017-08", 8.0, 10.68, 8.37], ["2017-09", 8.0, 11.2, 8.35], ["2017-10", 8.0, 11.9, 8.52], ["2017-11", 8.0, 12.98, 8.65], ["2017-12", 8.0, 11.92, 9.3], ["2018-01", 8.0, 10.35, 9.24], ["2018-02", 8.0, 10.26, 9.26], ["2018-03", 8.0, 10.23, 9.24], ["2018-04", 8.0, 10.85, 9.62], ["2018-05", 8.0, 12.15, 10.15], ["2018-06", 17.75, 15.39, 10.47], ["2018-07", 17.75, 15.85, 11.07], ["2018-08", 17.75, 17.9, 12.96], ["2018-09", 24.0, 24.52, 14.46], ["2018-10", 24.0, 25.24, 17.03], ["2018-11", 24.0, 21.62, 17.38], ["2018-12", 24.0, 20.3, 16.46], ["2019-01", 24.0, 20.35, 15.91], ["2019-02", 24.0, 19.67, 15.47], ["2019-03", 24.0, 19.71, 15.24], ["2019-04", 24.0, 19.5, 15.38], ["2019-05", 24.0, 18.71, 15.48], ["2019-06", 24.0, 15.72, 14.88], ["2019-07", 19.75, 16.65, 13.9], ["2019-08", 19.75, 15.01, 12.77], ["2019-09", 16.5, 9.26, 12.21], ["2019-10", 14.0, 8.55, 11.18], ["2019-11", 14.0, 10.56, 10.46], ["2019-12", 12.0, 11.84, 10.07], ["2020-01", 11.25, 12.15, 9.54], ["2020-02", 10.75, 12.37, 9.61], ["2020-03", 9.75, 11.86, 9.51], ["2020-04", 8.75, 10.94, 9.7], ["2020-05", 8.25, 11.39, 9.2], ["2020-06", 8.25, 12.62, 9.03], ["2020-07", 8.25, 11.76, 9.33], ["2020-08", 8.25, 11.77, 9.7], ["2020-09", 10.25, 11.75, 10.15], ["2020-10", 10.25, 11.89, 10.53], ["2020-11", 15.0, 14.03, 10.77], ["2020-12", 17.0, 14.6, 10.84], ["2021-01", 17.0, 14.97, 10.53], ["2021-02", 17.0, 15.61, 10.36], ["2021-03", 19.0, 16.19, 10.47], ["2021-04", 19.0, 17.14, 11.26], ["2021-05", 19.0, 16.59, 11.81], ["2021-06", 19.0, 17.53, 12.12], ["2021-07", 19.0, 18.95, 12.62], ["2021-08", 19.0, 19.25, 12.48], ["2021-09", 18.0, 19.58, 12.94], ["2021-10", 16.0, 19.89, 13.91], ["2021-11", 15.0, 21.31, 15.61], ["2021-12", 14.0, 36.08, 21.39], ["2022-01", 14.0, 48.69, 25.37], ["2022-02", 14.0, 54.44, 24.83], ["2022-03", 14.0, 61.14, 26.43], ["2022-04", 14.0, 69.97, 28.41], ["2022-05", 14.0, 73.5, 33.28], ["2022-06", 14.0, 78.62, 37.91], ["2022-07", 14.0, 79.6, 40.23], ["2022-08", 13.0, 80.21, 41.99], ["2022-09", 12.0, 83.45, 36.74], ["2022-10", 10.5, 85.51, 37.34], ["2022-11", 9.0, 84.39, 37.47], ["2022-12", 9.0, 64.27, 34.92], ["2023-01", 9.0, 57.68, 30.44], ["2023-02", 8.5, 55.18, 30.75], ["2023-03", 8.5, 50.51, 31.63], ["2023-04", 8.5, 43.68, 31.02], ["2023-05", 8.5, 39.59, 29.84], ["2023-06", 15.0, 38.21, 30.65], ["2023-07", 17.5, 47.83, 33.21], ["2023-08", 25.0, 58.94, 42.01], ["2023-09", 30.0, 61.53, 44.94], ["2023-10", 35.0, 61.36, 45.28], ["2023-11", 40.0, 61.98, 43.94], ["2023-12", 42.5, 64.77, 41.23], ["2024-01", 45.0, 64.86, 39.09], ["2024-02", 45.0, 67.07, 37.78], ["2024-03", 50.0, 68.5, 36.7], ["2024-04", 50.0, 69.8, 35.17], ["2024-05", 50.0, 75.45, 33.21], ["2024-06", 50.0, 71.6, 31.79], ["2024-07", 50.0, 61.78, 30.02], ["2024-08", 50.0, 51.97, 28.71], ["2024-09", 50.0, 49.38, 27.49], ["2024-10", 50.0, 48.58, 27.44], ["2024-11", 50.0, 47.09, 27.2], ["2024-12", 47.5, 44.38, 27.07], ["2025-01", 45.0, 42.12, 25.38], ["2025-02", 45.0, 39.05, 25.26], ["2025-03", 42.5, 38.1, 24.55], ["2025-04", 46.0, 37.86, 25.56], ["2025-05", 46.0, 35.41, 25.06], ["2025-06", 46.0, 35.05, 24.56], ["2025-07", 43.0, 33.52, 23.39], ["2025-08", 43.0, 32.95, 22.84], ["2025-09", 40.5, 33.29, 22.25], ["2025-10", 39.5, 32.87, 23.26], ["2025-11", 39.5, 31.07, 23.49], ["2025-12", 38.0, 30.89, 23.35], ["2026-01", 37.0, 30.65, 22.2], ["2026-02", 37.0, 31.53, 22.1], ["2026-03", 37.0, 30.87, 22.17], ["2026-04", 37.0, 32.37, 23.39], ["2026-05", 37.0, 32.61, 23.82], ["2026-06", 37.0, 32.11, 23.81], ["2026-07", 37.0, 31.75, 23.95], ["2026-08", 37.0, 31.51, 23.69], ["2026-09", 37.0, 29.73, 23.7], ["2026-10", 36.0, 29.77, 23.89]], "donemler": [{"ad": "2010–2017", "baslangic": "2010-01", "bitis": "2017-12", "gerceklesen": {"rho": 0.8946, "phi": 0.2193, "c": 5.2741, "n": 84}, "beklenti": {"rho": 0.6269, "phi": 0.3975, "c": 4.6073, "n": 36}}, {"ad": "2018–2021", "baslangic": "2018-01", "bitis": "2021-08", "gerceklesen": {"rho": 0.6434, "phi": 1.4906, "c": -6.0458, "n": 44}, "beklenti": {"rho": 0.6246, "phi": 2.1294, "c": -8.7601, "n": 44}}, {"ad": "2021–2023", "baslangic": "2021-09", "bitis": "2023-05", "gerceklesen": {"rho": 0.9133, "phi": 0.0054, "c": 6.6827, "n": 21}, "beklenti": {"rho": 0.9152, "phi": 0.0228, "c": 6.192, "n": 21}}, {"ad": "2023 sonrası", "baslangic": "2023-06", "bitis": "2026-10", "gerceklesen": {"rho": 0.8128, "phi": 0.4964, "c": 21.379, "n": 41}, "beklenti": {"rho": 0.8764, "phi": 1.7045, "c": -3.6253, "n": 41}}]};
+
+</script>
+<script>
+// =====================================================================
+// 0) VERİ: 12_arayuz_veri.py'nin yazdığı arayuz_veri.js'den
+// =====================================================================
+const VERI_VAR = typeof VERI !== "undefined";
+const GECMIS = (VERI_VAR && VERI.gecmis) ? VERI.gecmis : [];                 // [ay, faiz, enf, beklenti]
+let olcu = "beklenti";                                  // simülasyondaki π: beklenen ya da gerçekleşen
+const olcuSutun = () => olcu === "beklenti" ? 3 : 2;    // GECMIS içindeki sütun
+let BASLANGIC = { tarih: "2026-10", faiz: 38, enf: 30 }; // dosya yoksa örnek
+let BAS_INDEKS = -1;
+// Başlangıç ayı otomatik: faizin ve seçilen enflasyon ölçüsünün
+// ikisinin de bilindiği en son ay.
+function baslangicKur() {
+  if (GECMIS.length) {
+    for (let i = GECMIS.length - 1; i >= 0; i--) {
+      const g = GECMIS[i];
+      if (g[1] != null && g[olcuSutun()] != null) {
+        BASLANGIC = { tarih: g[0], faiz: g[1], enf: g[olcuSutun()] }; BAS_INDEKS = i; break;
+      }
+    }
+  } else if (VERI_VAR) {
+    BASLANGIC = { tarih: VERI.tarih, faiz: VERI.faiz, enf: VERI.enf };
+  }
+}
+baslangicKur();
+// Dönem tahminleri: dosyadan; yoksa raporun Tablo 3'ü (beklenen enflasyonla)
+const DONEMLER = (VERI_VAR && VERI.donemler) ? VERI.donemler : [
+  { ad: "2010–2017",    beklenti: { rho: 0.63, phi: 0.40 } },
+  { ad: "2018–2021",    beklenti: { rho: 0.63, phi: 2.13 } },
+  { ad: "2021–2023",    beklenti: { rho: 0.92, phi: 0.02 } },
+  { ad: "2023 sonrası", beklenti: { rho: 0.88, phi: 1.66 } },
+];
+const donemParam = ad => {
+  const d = DONEMLER.find(x => x.ad === ad);
+  return d && (d[olcu] || d.beklenti || d.gerceklesen);
+};
+
+const AYLAR = ["Ocak","Şubat","Mart","Nisan","Mayıs","Haziran","Temmuz","Ağustos","Eylül","Ekim","Kasım","Aralık"];
+// TCMB Enflasyon Raporu 2026-IV (12 Kasım 2026) yıl sonu tahminleri
+const TCMB = { 2026: 29.5, 2027: 21, 2028: 13.5 };
+
+// t. ayın takvim karşılığı (t = 0 başlangıç ayı; t < 0 geçmiş)
+function tarih(t) {
+  const [y0, a0] = BASLANGIC.tarih.split("-").map(Number);
+  const top = y0 * 12 + (a0 - 1) + t;
+  return { yil: Math.floor(top / 12), ay: ((top % 12) + 12) % 12 };   // ay: 0 = Ocak
+}
+const ayKodu = t => { const tt = tarih(t); return `${tt.yil}-${String(tt.ay + 1).padStart(2, "0")}`; };
+const ayAdi = t => { const tt = tarih(t); return `${AYLAR[tt.ay]} ${tt.yil}`; };
+
+// Sayı biçimlendirme (Türkçe: virgüllü ondalık)
+const f = (x, n = 2) => (x !== null && isFinite(x))
+  ? x.toLocaleString("tr-TR", { minimumFractionDigits: n, maximumFractionDigits: n }) : "—";
+const ayYil = ay => `${f(ay, 1)} ay (${f(ay / 12, 1)} yıl)`;
+
+// =====================================================================
+// 1) GİRİŞ ALANLARI
+// =====================================================================
+const ilk = donemParam("2023 sonrası") || { rho: 0.88, phi: 1.66 };
+const ALANLAR = [
+  // [ad, etiket, açıklama, min, max, adım, varsayılan, hangi kutu]
+  ["bitis", "Tahmin bitiş yılı", "",          2027,  2041,  1,     2031,  "girisler"],
+  ["phi",   "φ", "enflasyona tepki",          -1,    3.5,   0.01,  +ilk.phi.toFixed(2), "girisler"],
+  ["beta",  "β", "faizin enflasyona etkisi",   0.001, 0.30,  0.001, 0.05,  "girisler"],
+  ["rho",   "ρ", "faiz yumuşatma",             0,     0.999, 0.001, +ilk.rho.toFixed(3), "gelismis"],
+  ["piY",   "π*", "denge enflasyonu, %",       0,     50,    0.5,   5,     "gelismis"],
+  ["R",     "R",  "denge reel faizi, puan",    -5,    15,    0.25,  3,     "gelismis"],
+];
+const deger = {};
+
+for (const [ad, etiket, aciklama, min, max, adim, vars, kutu] of ALANLAR) {
+  deger[ad] = vars;
+  const div = document.createElement("div");
+  div.className = "alan";
+  div.innerHTML = `
+    <label for="n_${ad}"><b>${etiket}</b><span>${aciklama}</span></label>
+    <div class="satir">
+      <input type="range" id="k_${ad}" min="${min}" max="${max}" step="${adim}" value="${vars}" aria-label="${etiket}">
+      <input type="number" id="n_${ad}" min="${min}" max="${max}" step="${adim}" value="${vars}">
+    </div>`;
+  document.getElementById(kutu).appendChild(div);
+  const kaydir = div.querySelector("#k_" + ad), sayi = div.querySelector("#n_" + ad);
+  kaydir.addEventListener("input", () => { sayi.value = kaydir.value; ayarla(ad, +kaydir.value); });
+  sayi.addEventListener("input", () => {
+    if (sayi.value === "" || isNaN(+sayi.value)) return;
+    kaydir.value = sayi.value; ayarla(ad, +sayi.value);
+  });
+}
+
+function ayarla(ad, v, hazirSecimiKalsin) {
+  deger[ad] = v;
+  document.getElementById("k_" + ad).value = v;
+  document.getElementById("n_" + ad).value = v;
+  if (ad === "rho" && !hazirSecimiKalsin) {
+    secilenDonem = null;
+    document.querySelectorAll(".hazir button").forEach(b => b.classList.remove("secili"));
+  }
+  hesapla();
+}
+
+// =====================================================================
+// 2) DÖNEM DÜĞMELERİ, KARŞILAŞTIRMA VE TEST SEÇİMLERİ
+// =====================================================================
+let secilenDonem = "2023 sonrası";
+const karsilastirKutu = document.getElementById("karsilastir");
+const testDonemKutu = document.getElementById("testDonem");
+for (const d of DONEMLER) {
+  const b = document.createElement("button");
+  b.textContent = d.ad;
+  if (d.ad === secilenDonem) b.classList.add("secili");
+  b.addEventListener("click", () => {
+    document.querySelectorAll(".hazir button").forEach(x => x.classList.remove("secili"));
+    b.classList.add("secili");
+    secilenDonem = d.ad;
+    testDonemKutu.value = d.ad;
+    donemUygula();
+  });
+  document.getElementById("hazirlar").appendChild(b);
+  karsilastirKutu.add(new Option(d.ad, d.ad));
+  testDonemKutu.add(new Option(d.ad, d.ad));
+}
+testDonemKutu.value = secilenDonem;
+
+// seçili dönemin (seçili ölçüye göre) ρ ve φ değerlerini uygula
+function donemUygula() {
+  const pr = secilenDonem && donemParam(secilenDonem);
+  if (!pr) { hesapla(); return; }
+  deger.phi = +pr.phi.toFixed(2);
+  ayarla("rho", +pr.rho.toFixed(3), true);
+  ayarla("phi", deger.phi, true);
+}
+document.getElementById("olcu").addEventListener("change", e => {
+  olcu = e.target.value;
+  baslangicKur();
+  document.getElementById("testOlcu").value = olcu;
+  donemUygula();
+  testCiz();
+});
+karsilastirKutu.addEventListener("change", () => hesapla());
+testDonemKutu.addEventListener("change", () => testCiz());
+document.getElementById("testOlcu").addEventListener("change", () => testCiz());
+document.getElementById("testTur").addEventListener("change", () => testCiz());
+for (const id of ["sokAcik", "sokAy", "sokBuyukluk"])
+  document.getElementById(id).addEventListener("input", () => hesapla());
+
+// =====================================================================
+// 3) MATEMATİK
+// =====================================================================
+// Karakteristik denklem λ² − Tλ + D = 0 ve kökleri
+function kokler(rho, phi, beta) {
+  const T = rho + 1 + beta - (1 - rho) * phi * beta;
+  const D = rho * (1 + beta);
+  const disk = T * T - 4 * D;
+  if (disk >= 0) {
+    const l1 = (T + Math.sqrt(disk)) / 2, l2 = (T - Math.sqrt(disk)) / 2;
+    return { T, D, disk, karmasik: false, l1, l2, mod: Math.max(Math.abs(l1), Math.abs(l2)) };
+  }
+  const re = T / 2, im = Math.sqrt(-disk) / 2;
+  return { T, D, disk, karmasik: true, re, im, mod: Math.sqrt(D),
+           periyot: 2 * Math.PI / Math.atan2(im, re) };
+}
+
+// 0 = kararsız, 1 = kararlı düz, 2 = kararlı salınımlı
+function bolge(k) { return k.mod < 1 ? (k.karmasik ? 2 : 1) : 0; }
+
+// Sistemi N ay ileri çalıştır. sok = { ay, buyukluk } ya da null
+function simule(p, rho, phi, sok) {
+  const c = p.piY + p.R - phi * p.piY;   // Taylor kuralının sabiti
+  const d = p.beta * p.R;                // enflasyon denkleminin sabiti
+  const r = [p.r0], pi = [p.pi0];
+  for (let t = 1; t <= p.N; t++) {
+    let piYeni = pi[t - 1] + d - p.beta * (r[t - 1] - pi[t - 1]);
+    if (sok && t === sok.ay) piYeni += sok.buyukluk;   // enflasyon şoku
+    const rYeni = rho * r[t - 1] + (1 - rho) * (c + phi * piYeni);
+    pi.push(piYeni); r.push(rYeni);
+  }
+  return { r, pi, c, d, rY: p.piY + p.R };
+}
+
+function sure(mod) {
+  if (mod < 1) return { tur: "yari", ay: Math.log(0.5) / Math.log(mod) };
+  if (mod > 1) return { tur: "kat", ay: Math.log(2) / Math.log(mod) };
+  return { tur: "sinir", ay: Infinity };
+}
+
+// =====================================================================
+// 4) EKRANI GÜNCELLE
+// =====================================================================
+const ADLAR = ["Kararsız", "Kararlı (düz)", "Kararlı (salınımlı)"];
+let son = null;   // son hesaplanan sonuçlar (CSV için)
+
+function hesapla() {
+  const p = deger;
+  p.r0 = BASLANGIC.faiz; p.pi0 = BASLANGIC.enf;
+  document.getElementById("olcuNot").textContent = olcu === "beklenti"
+    ? "Rapordaki φ değerleri bununla tahmin edildi (önerilen)."
+    : "Dönem değerleri gerçekleşen enflasyonla yapılan tahmine geçer.";
+
+  // --- Bitiş yılı ve ay sayısı ---
+  const [y0, a0] = BASLANGIC.tarih.split("-").map(Number);
+  const enAz = y0 + 1, enCok = y0 + 15;
+  const kb = document.getElementById("k_bitis"), nb = document.getElementById("n_bitis");
+  kb.min = nb.min = enAz; kb.max = nb.max = enCok;
+  let bitis = Math.round(p.bitis), uyari = "";
+  if (bitis > enCok) { uyari = `En fazla 15 yıl çizilebilir; bitiş yılı ${enCok} olarak alındı.`; bitis = enCok; }
+  if (bitis < enAz) { uyari = `Bitiş yılı en az ${enAz} olmalı; ${enAz} olarak alındı.`; bitis = enAz; }
+  document.getElementById("bitisNot").textContent = uyari;
+  p.yilSonu = bitis;
+  p.N = bitis * 12 + 11 - (y0 * 12 + a0 - 1);   // başlangıçtan bitiş yılının Aralık ayına kadar
+  p.aylik = bitis - y0 <= 2;                     // 1–2 yıl: ay ay, daha uzunu: yıl yıl
+  document.getElementById("grafikBaslik").textContent =
+    "Geçmiş ve simülasyon: faiz ve enflasyonun " + (p.aylik ? "aylık değerleri" : "yıl sonu değerleri");
+  document.getElementById("tabloBaslik").textContent = p.aylik ? "Aylık değerler" : "Yıl sonu değerleri (Aralık)";
+  document.getElementById("tabloIlkSutun").textContent = p.aylik ? "Ay" : "Yıl";
+  document.getElementById("tabloEnf").textContent = olcu === "beklenti" ? "Enf. beklentisi (%)" : "Enflasyon (%)";
+
+  // --- Şok ayı listesi ---
+  const sokAyKutu = document.getElementById("sokAy");
+  const eskiSec = +sokAyKutu.value || 6;
+  if (sokAyKutu.options.length !== p.N) {
+    sokAyKutu.innerHTML = "";
+    for (let t = 1; t <= p.N; t++) sokAyKutu.add(new Option(ayAdi(t), t));
+    sokAyKutu.value = Math.min(eskiSec, p.N);
+  }
+  const sokAcik = document.getElementById("sokAcik").checked;
+  const sok = sokAcik ? { ay: +sokAyKutu.value, buyukluk: +document.getElementById("sokBuyukluk").value || 0 } : null;
+  sokAyKutu.disabled = document.getElementById("sokBuyukluk").disabled = !sokAcik;
+
+  // --- Simülasyonlar ---
+  const k = kokler(p.rho, p.phi, p.beta);
+  const b = bolge(k);
+  const s = sure(k.mod);
+  const sim = simule(p, p.rho, p.phi, sok);
+  const sokSuz = sok ? simule(p, p.rho, p.phi, null) : null;
+  const kAd = karsilastirKutu.value;
+  const kPr = kAd ? donemParam(kAd) : null;
+  const kars = kPr ? simule(p, kPr.rho, kPr.phi, sok) : null;
+  const karsKok = kPr ? kokler(kPr.rho, kPr.phi, p.beta) : null;
+  son = { p, sim, sokSuz, kars, kAd };
+
+  // --- Veriden gelen değerler ---
+  const t0 = tarih(0);
+  document.getElementById("veriTablo").innerHTML = [
+    ["Başlangıç ayı (son veri)", `${AYLAR[t0.ay]} ${t0.yil}`],
+    ["Politika faizi r(0)", "%" + f(p.r0, 2)],
+    [olcu === "beklenti" ? "Enflasyon beklentisi π(0)" : "Yıllık enflasyon π(0)", "%" + f(p.pi0, 2)],
+    ["Faiz yumuşatma ρ", f(p.rho, 3) + `<br><span class="not">${secilenDonem ? secilenDonem + " döneminden" : "elle ayarlandı"}</span>`],
+  ].map(([a, v]) => `<tr><td>${a}</td><td>${v}</td></tr>`).join("");
+  document.getElementById("veriNot").innerHTML = VERI_VAR ? ""
+    : '<span class="kotu">arayuz_veri.js bulunamadı, örnek değerler gösteriliyor. 12_arayuz_veri.py dosyasını çalıştırın.</span>';
+
+  // --- Özet kutuları ---
+  document.getElementById("oDurum").innerHTML = b > 0
+    ? `<span class="durum iyi">✓ Kararlı</span>`
+    : `<span class="durum kotu">✗ Kararsız</span>`;
+  document.getElementById("oDurumAlt").textContent = b === 2
+    ? "dengeye salınarak döner" : b === 1 ? "dengeye düz döner" : "dengeden uzaklaşır";
+  document.getElementById("oMod").textContent = f(k.mod, 4);
+  document.getElementById("oSureBaslik").textContent = s.tur === "yari" ? "Yarı ömür" : "İkiye katlanma";
+  document.getElementById("oSure").textContent = isFinite(s.ay) ? `${f(s.ay / 12, 1)} yıl` : "—";
+  document.getElementById("oSureAlt").textContent =
+    (s.tur === "yari" ? "sapmanın yarıya inme süresi" : "sapmanın iki katına çıkma süresi")
+    + (isFinite(s.ay) ? ` · ${f(s.ay, 1)} ay` : "");
+  const kalan = Math.pow(k.mod, p.N);
+  document.getElementById("oKalanBaslik").textContent = `${p.yilSonu} sonunda sapma`;
+  document.getElementById("oKalan").textContent = kalan < 1000 ? `%${f(kalan * 100, 0)}` : `${kalan.toExponential(1)} kat`;
+  document.getElementById("oKalanAlt").textContent = "başlangıç sapmasına göre (yaklaşık)";
+
+  // --- Kararsızlık uyarısı ---
+  const uyariKutu = document.getElementById("uyari");
+  const uyarilar = [];
+  if (b === 0) uyarilar.push(`<b>Kararsız bölge.</b> Grafikteki rakamlar tahmin değildir. Bu tepki biçimi sürerse sistemin ne hızla bozulacağını gösterir: dengeden sapma yaklaşık ${isFinite(s.ay) ? f(s.ay / 12, 1) + " yılda" : "—"} iki katına çıkar. Gerçekte böyle bir durumda politika değiştirilir.`);
+  if (karsKok && bolge(karsKok) === 0) uyarilar.push(`<b>Karşılaştırılan dönem (${kAd}) kararsız bölgede;</b> kesikli çizgilerdeki rakamlar da tahmin değildir.`);
+  uyariKutu.innerHTML = uyarilar.join("<br>");
+  uyariKutu.style.display = uyarilar.length ? "block" : "none";
+
+  // --- Şok sonucu ---
+  const sokKutu = document.getElementById("sokSonuc");
+  if (sok) {
+    const fark0 = sim.pi[sok.ay] - sokSuz.pi[sok.ay];
+    const farkSon = sim.pi[p.N] - sokSuz.pi[p.N];
+    const oran = Math.abs(fark0) > 1e-9 ? farkSon / fark0 : 0;
+    sokKutu.innerHTML = `<b>Şokun etkisi:</b> şok ayında (${ayAdi(sok.ay)}) enflasyon ${f(Math.abs(fark0), 1)} puan ${fark0 >= 0 ? "arttı" : "azaldı"}. `
+      + `${p.yilSonu} sonunda şoksuz yolla fark ${f(farkSon, 1)} puan. `
+      + (Math.abs(oran) < 1 ? `<span class="iyi">Şokun yüzde ${f(Math.abs(oran) * 100, 0)} kadarı kaldı: sistem şoku sönümlüyor.</span>`
+                            : `<span class="kotu">Şok ${f(Math.abs(oran), 1)} katına büyüdü: sistem şoku büyütüyor.</span>`);
+  } else sokKutu.innerHTML = "";
+
+  // --- Matematik tablosu ---
+  const satirlar = [
+    ["T (iz)", f(k.T, 4)],
+    ["D (determinant)", f(k.D, 4)],
+    ["T² − 4D", f(k.disk, 4)],
+    k.karmasik ? ["Özdeğerler", `${f(k.re, 4)} ± ${f(k.im, 4)}i`]
+               : ["Özdeğerler", `${f(k.l1, 4)} ; ${f(k.l2, 4)}`],
+    ["Salınım periyodu", k.karmasik ? ayYil(k.periyot) : "yok (kökler reel)"],
+    ["Denge faizi r*", "%" + f(sim.rY, 2)],
+    ["Denge enflasyonu π*", "%" + f(p.piY, 2)],
+    ["c ve d", `${f(sim.c, 3)} ; ${f(sim.d, 4)}`],
+  ];
+  document.getElementById("matTablo").innerHTML =
+    satirlar.map(([a, v]) => `<tr><td>${a}</td><td>${v}</td></tr>`).join("");
+
+  // --- Lemma 2.8.1 ---
+  const kosullar = [
+    ["(i) 1 − T + D > 0", 1 - k.T + k.D, "⇔ φ > 1"],
+    ["(ii) 1 + T + D > 0", 1 + k.T + k.D, "φ'nin üst sınırı"],
+    ["(iii) D < 1", 1 - k.D, "⇔ ρ < 1/(1+β)"],
+  ];
+  document.getElementById("lemmaTablo").innerHTML = kosullar.map(([a, v, n]) => {
+    const ok = v > 0;
+    return `<tr><td>${a}<br><span class="not">${n}</span></td>
+            <td class="${ok ? "iyi" : "kotu"}">${ok ? "✓ sağlanıyor" : "✗ sağlanmıyor"}</td></tr>`;
+  }).join("");
+
+  // --- β duyarlılığı ---
+  const betalar = [0.01, 0.05, 0.10];
+  if (!betalar.some(x => Math.abs(x - p.beta) < 1e-9)) betalar.push(p.beta);
+  betalar.sort((a, b) => a - b);
+  document.getElementById("betaTablo").innerHTML = betalar.map(bt => {
+    const kk = kokler(p.rho, p.phi, bt), bb = bolge(kk), ss = sure(kk.mod);
+    const secili = Math.abs(bt - p.beta) < 1e-9 ? ' style="font-weight:600"' : "";
+    const sureYazi = isFinite(ss.ay) ? `${ss.tur === "yari" ? "yarı ömür" : "katlanma"} ${f(ss.ay / 12, 1)} yıl` : "—";
+    return `<tr${secili}><td>${f(bt, 3)}</td>
+      <td class="${bb ? "iyi" : "kotu"}">${bb ? "✓" : "✗"} ${ADLAR[bb]}</td>
+      <td>${f(kk.mod, 4)}</td><td>${sureYazi}</td></tr>`;
+  }).join("");
+
+  // --- Yıl sonu / aylık tablo ---
+  let yil = `<tr><td>Başlangıç (${AYLAR[t0.ay]} ${t0.yil})</td><td>${f(sim.r[0], 1)}</td><td>${f(sim.pi[0], 1)}</td><td></td></tr>`;
+  for (let t = 1; t <= p.N; t++) {
+    const tt = tarih(t);
+    if (!p.aylik && tt.ay !== 11) continue;
+    const tc = tt.ay === 11 ? TCMB[tt.yil] : undefined;
+    yil += `<tr><td>${p.aylik ? ayAdi(t) : tt.yil}</td><td>${f(sim.r[t], 1)}</td><td>${f(sim.pi[t], 1)}</td>
+            <td>${tc !== undefined ? f(tc, 1) : "—"}</td></tr>`;
+  }
+  document.getElementById("yilTablo").innerHTML = yil;
+
+  cizgiCiz(sim, sokSuz, kars, kAd, sok, p);
+  haritaCiz(p, kPr);
+}
+
+// =====================================================================
+// 5) ANA GRAFİK (SVG): geçmiş + simülasyon + karşılaştırma + şok
+// =====================================================================
+const svg = document.getElementById("cizgi");
+const G = { w: 800, h: 360, sol: 52, sag: 92, ust: 26, alt: 36 };
+const MAVI = "#2a78d6", TURUNCU = "#eb6834", KOYU = "#1d1d1b";
+
+function guzelAdim(aralik) {
+  const ham = aralik / 6, us = Math.pow(10, Math.floor(Math.log10(ham)));
+  const k = ham / us;
+  return (k < 1.5 ? 1 : k < 3 ? 2 : k < 7 ? 5 : 10) * us;
+}
+const cizgiOrnek = (renk, desen, kalin = 2, opak = 1, nokta = false) =>
+  `<svg width="24" height="10"><line x1="1" x2="23" y1="5" y2="5" stroke="${renk}" stroke-width="${kalin}" stroke-opacity="${opak}" ${desen ? `stroke-dasharray="${desen}"` : ""} stroke-linecap="round"/>${nokta ? `<circle cx="12" cy="5" r="3" fill="${renk}"/>` : ""}</svg>`;
+
+function cizgiCiz(sim, sokSuz, kars, kAd, sok, p) {
+  // --- hangi aylar çizilecek ---
+  const H = BAS_INDEKS >= 0 ? Math.min(p.aylik ? 12 : 36, BAS_INDEKS) : 0;   // geçmiş ay sayısı
+  const gecmisT = [];
+  for (let t = -H; t <= 0; t++) gecmisT.push(t);
+  const gecmis = t => GECMIS[BAS_INDEKS + t] || [];
+  const noktalar = [0];
+  for (let t = 1; t <= p.N; t++) if (p.aylik || tarih(t).ay === 11) noktalar.push(t);
+  G.alt = p.aylik ? 50 : 36;
+
+  // --- y ekseni aralığı: çizilen her şeyi kapsasın ---
+  const hepsi = [sim.rY, p.piY];
+  for (const t of gecmisT) { const g = gecmis(t); if (g[1] != null) hepsi.push(g[1]); if (g[olcuSutun()] != null) hepsi.push(g[olcuSutun()]); }
+  for (const t of noktalar) {
+    hepsi.push(sim.r[t], sim.pi[t]);
+    if (sokSuz) hepsi.push(sokSuz.r[t], sokSuz.pi[t]);
+    const tt = tarih(t); if (t > 0 && tt.ay === 11 && TCMB[tt.yil] !== undefined) hepsi.push(TCMB[tt.yil]);
+  }
+  let ymin = Math.min(...hepsi), ymax = Math.max(...hepsi);
+  const adim = guzelAdim(ymax - ymin || 1);
+  ymin = Math.floor(ymin / adim) * adim; ymax = Math.ceil(ymax / adim) * adim;
+  if (ymin === ymax) ymax = ymin + adim;
+  // karşılaştırma ölçeği en fazla 2 katına kadar genişletebilir; daha fazlası kesilir
+  let karsTasiyor = false;
+  if (kars) {
+    const kv = noktalar.flatMap(t => [kars.r[t], kars.pi[t]]);
+    const kmin = Math.min(...kv), kmax = Math.max(...kv), gen = ymax - ymin;
+    if (kmin >= ymin - gen && kmax <= ymax + gen) {
+      const a2 = guzelAdim(Math.max(ymax, kmax) - Math.min(ymin, kmin));
+      ymin = Math.floor(Math.min(ymin, kmin) / a2) * a2; ymax = Math.ceil(Math.max(ymax, kmax) / a2) * a2;
+    } else karsTasiyor = true;
+  }
+  const adim2 = guzelAdim(ymax - ymin);
+  const x = t => G.sol + ((t + H) / (p.N + H)) * (G.w - G.sol - G.sag);
+  const y = v => G.ust + (1 - (v - ymin) / (ymax - ymin)) * (G.h - G.ust - G.alt);
+  let s = "";
+
+  // geçmiş bölgesi zemini
+  if (H > 0) s += `<rect x="${x(-H)}" y="${G.ust}" width="${x(0) - x(-H)}" height="${G.h - G.ust - G.alt}" fill="#f1f0ec"/>`;
+
+  // yatay ızgara ve y ekseni
+  s += `<defs><clipPath id="cizimAlani"><rect x="${G.sol}" y="${G.ust}" width="${G.w - G.sol - G.sag}" height="${G.h - G.ust - G.alt}"/></clipPath></defs>`;
+  for (let v = ymin; v <= ymax + adim2 / 2; v += adim2) {
+    s += `<line x1="${G.sol}" x2="${G.w - G.sag}" y1="${y(v)}" y2="${y(v)}" stroke="#e6e5e1"/>`;
+    s += `<text x="${G.sol - 8}" y="${y(v) + 4}" text-anchor="end">${f(v, Math.abs(adim2) < 1 ? 1 : 0)}</text>`;
+  }
+  if (ymin < 0 && ymax > 0) s += `<line x1="${G.sol}" x2="${G.w - G.sag}" y1="${y(0)}" y2="${y(0)}" stroke="#b5b4ae"/>`;
+  s += `<text x="${G.sol - 8}" y="${G.ust - 10}" text-anchor="end">%</text>`;
+
+  // bugün çizgisi ve bölge adları
+  if (H > 0) {
+    s += `<line x1="${x(0)}" x2="${x(0)}" y1="${G.ust}" y2="${G.h - G.alt}" stroke="#8a8984" stroke-dasharray="2 3"/>`;
+    s += `<text x="${x(0) - 6}" y="${G.ust - 8}" text-anchor="end">Gerçek veri</text>`;
+    s += `<text x="${x(0) + 6}" y="${G.ust - 8}" text-anchor="start">Simülasyon</text>`;
+  }
+
+  // x ekseni
+  if (p.aylik) {
+    const ayAdimi = (p.N + H) > 15 ? 2 : 1;
+    for (let t = -H; t <= p.N; t++) {
+      const tt = tarih(t);
+      s += `<line x1="${x(t)}" x2="${x(t)}" y1="${G.h - G.alt}" y2="${G.h - G.alt + 4}" stroke="#b5b4ae"/>`;
+      if ((p.N - t) % ayAdimi === 0)
+        s += `<text x="${x(t)}" y="${G.h - G.alt + 18}" text-anchor="middle">${AYLAR[tt.ay].slice(0, 3)}</text>`;
+      if (tt.ay === 0 || t === -H)
+        s += `<text x="${x(t)}" y="${G.h - G.alt + 36}" text-anchor="middle" style="fill:${KOYU};font-weight:600">${tt.yil}</text>`;
+    }
+  } else {
+    const aralik = [];
+    for (let t = -H; t <= p.N; t++) if (tarih(t).ay === 11) aralik.push(t);
+    const yazmaAdimi = aralik.length > 12 ? 2 : 1;
+    aralik.forEach((t, i) => {
+      s += `<line x1="${x(t)}" x2="${x(t)}" y1="${G.h - G.alt}" y2="${G.h - G.alt + 5}" stroke="#b5b4ae"/>`;
+      if ((aralik.length - 1 - i) % yazmaAdimi === 0)
+        s += `<text x="${x(t)}" y="${G.h - G.alt + 19}" text-anchor="middle">${tarih(t).yil}</text>`;
+    });
+  }
+
+  // denge çizgileri
+  s += `<line x1="${x(0)}" x2="${G.w - G.sag}" y1="${y(sim.rY)}" y2="${y(sim.rY)}" stroke="${MAVI}" stroke-opacity=".5" stroke-dasharray="4 3"/>`;
+  s += `<line x1="${x(0)}" x2="${G.w - G.sag}" y1="${y(p.piY)}" y2="${y(p.piY)}" stroke="${TURUNCU}" stroke-opacity=".5" stroke-dasharray="4 3"/>`;
+
+  // yol çizici (boş değerlerde çizgiyi kes)
+  const yol = (tler, deger) => {
+    let d = "", kalem = false;
+    for (const t of tler) {
+      const v = deger(t);
+      if (v == null || !isFinite(v)) { kalem = false; continue; }
+      d += `${kalem ? "L" : "M"}${x(t).toFixed(1)},${y(v).toFixed(1)}`; kalem = true;
+    }
+    return d;
+  };
+
+  // geçmiş (gerçek veri): düz çizgi
+  if (H > 0) {
+    s += `<path d="${yol(gecmisT, t => gecmis(t)[olcuSutun()])}" fill="none" stroke="${TURUNCU}" stroke-width="2" stroke-linejoin="round"/>`;
+    s += `<path d="${yol(gecmisT, t => gecmis(t)[1])}" fill="none" stroke="${MAVI}" stroke-width="2" stroke-linejoin="round"/>`;
+  }
+  // şoksuz yol: noktalı, soluk
+  if (sokSuz) {
+    s += `<path d="${yol(noktalar, t => sokSuz.pi[t])}" fill="none" stroke="${TURUNCU}" stroke-opacity=".55" stroke-width="2" stroke-dasharray="1 4" stroke-linecap="round"/>`;
+    s += `<path d="${yol(noktalar, t => sokSuz.r[t])}" fill="none" stroke="${MAVI}" stroke-opacity=".55" stroke-width="2" stroke-dasharray="1 4" stroke-linecap="round"/>`;
+  }
+  // karşılaştırma: kesikli, soluk
+  if (kars) {
+    s += `<g clip-path="url(#cizimAlani)">`;
+    s += `<path d="${yol(noktalar, t => kars.pi[t])}" fill="none" stroke="${TURUNCU}" stroke-opacity=".6" stroke-width="2" stroke-dasharray="7 4"/>`;
+    s += `<path d="${yol(noktalar, t => kars.r[t])}" fill="none" stroke="${MAVI}" stroke-opacity=".6" stroke-width="2" stroke-dasharray="7 4"/>`;
+    s += `</g>`;
+  }
+  // ana simülasyon: düz çizgi + noktalar
+  s += `<path d="${yol(noktalar, t => sim.pi[t])}" fill="none" stroke="${TURUNCU}" stroke-width="2.25" stroke-linejoin="round"/>`;
+  s += `<path d="${yol(noktalar, t => sim.r[t])}" fill="none" stroke="${MAVI}" stroke-width="2.25" stroke-linejoin="round"/>`;
+  const yc = p.aylik ? 2.5 : 3.5;
+  for (const t of noktalar) {
+    s += `<circle cx="${x(t)}" cy="${y(sim.pi[t])}" r="${yc}" fill="${TURUNCU}" stroke="#fcfcfb" stroke-width="1.5"/>`;
+    s += `<circle cx="${x(t)}" cy="${y(sim.r[t])}" r="${yc}" fill="${MAVI}" stroke="#fcfcfb" stroke-width="1.5"/>`;
+  }
+  // şok anı işareti
+  if (sok) {
+    s += `<line x1="${x(sok.ay)}" x2="${x(sok.ay)}" y1="${G.ust}" y2="${G.h - G.alt}" stroke="${TURUNCU}" stroke-opacity=".5" stroke-width="1"/>`;
+    s += `<text x="${x(sok.ay) + 4}" y="${G.ust + 12}" style="fill:${KOYU}">şok</text>`;
+  }
+  // TCMB yıl sonu tahminleri
+  for (const t of noktalar.slice(1)) {
+    const tt = tarih(t);
+    if (tt.ay === 11 && TCMB[tt.yil] !== undefined)
+      s += `<circle cx="${x(t)}" cy="${y(TCMB[tt.yil])}" r="5.5" fill="#fff" stroke="${KOYU}" stroke-width="2"/>`;
+  }
+
+  // doğrudan etiketler (sağ uçta, çakışmayı önle)
+  let yr = y(sim.r[p.N]), yp = y(sim.pi[p.N]);
+  if (Math.abs(yr - yp) < 16) { const o = (yr + yp) / 2; yr = o + (sim.r[p.N] >= sim.pi[p.N] ? -8 : 8); yp = o + (sim.r[p.N] >= sim.pi[p.N] ? 8 : -8); }
+  s += `<text x="${G.w - G.sag + 10}" y="${yr + 4}" style="fill:${KOYU}">Faiz ${f(sim.r[p.N], 1)}</text>`;
+  s += `<text x="${G.w - G.sag + 10}" y="${yp + 4}" style="fill:${KOYU}">Enf. ${f(sim.pi[p.N], 1)}</text>`;
+
+  // fare katmanı
+  s += `<g id="imlec" style="display:none">
+          <line id="imCizgi" y1="${G.ust}" y2="${G.h - G.alt}" stroke="#8a8984"/>
+          <circle id="imR" r="6" fill="${MAVI}" stroke="#fff" stroke-width="2"/>
+          <circle id="imP" r="6" fill="${TURUNCU}" stroke="#fff" stroke-width="2"/>
+        </g>
+        <rect id="yakala" x="${G.sol - 10}" y="${G.ust}" width="${G.w - G.sol - G.sag + 20}" height="${G.h - G.ust - G.alt}" fill="transparent"/>`;
+  svg.innerHTML = s;
+
+  // --- lejant ---
+  const lejant = [
+    `<span>${cizgiOrnek(MAVI, "", 2.5)}Politika faizi</span>`,
+    `<span>${cizgiOrnek(TURUNCU, "", 2.5)}${olcu === "beklenti" ? "Enflasyon beklentisi" : "Enflasyon"}</span>`,
+    `<span style="color:var(--soluk)">|</span>`,
+  ];
+  if (H > 0) lejant.push(`<span>${cizgiOrnek("#52514e", "")}Gerçek veri (gri zemin)</span>`);
+  lejant.push(`<span>${cizgiOrnek("#52514e", "", 2, 1, true)}Simülasyon</span>`);
+  if (kars) lejant.push(`<span>${cizgiOrnek("#52514e", "7 4", 2, .7)}Karşılaştırma: ${kAd}</span>`);
+  if (sokSuz) lejant.push(`<span>${cizgiOrnek("#52514e", "1 4", 2, .7)}Şok olmasaydı</span>`);
+  lejant.push(`<span>${cizgiOrnek("#8a8984", "4 3", 1.5)}Denge</span>`);
+  lejant.push(`<span><svg width="14" height="14"><circle cx="7" cy="7" r="5" fill="#fff" stroke="${KOYU}" stroke-width="2"/></svg>TCMB yıl sonu enflasyon tahmini</span>`);
+  document.getElementById("lejant").innerHTML = lejant.join("");
+
+  // --- fare ile gezinme ---
+  const adaylar = gecmisT.concat(noktalar.slice(1));
+  const yakala = document.getElementById("yakala"), imlec = document.getElementById("imlec");
+  const ipucu = document.getElementById("ipucu");
+  yakala.addEventListener("mousemove", e => {
+    const kutu = svg.getBoundingClientRect();
+    const sx = (e.clientX - kutu.left) * (G.w / kutu.width);
+    let t = adaylar[0];
+    for (const n of adaylar) if (Math.abs(x(n) - sx) < Math.abs(x(t) - sx)) t = n;
+    const gercek = t < 0 || (t === 0 && H > 0);
+    const rv = t < 0 ? gecmis(t)[1] : sim.r[t], pv = t < 0 ? gecmis(t)[olcuSutun()] : sim.pi[t];
+    imlec.style.display = "";
+    document.getElementById("imCizgi").setAttribute("x1", x(t));
+    document.getElementById("imCizgi").setAttribute("x2", x(t));
+    const ir = document.getElementById("imR"), ip = document.getElementById("imP");
+    ir.style.display = rv == null ? "none" : ""; ip.style.display = pv == null ? "none" : "";
+    if (rv != null) { ir.setAttribute("cx", x(t)); ir.setAttribute("cy", y(rv)); }
+    if (pv != null) { ip.setAttribute("cx", x(t)); ip.setAttribute("cy", y(pv)); }
+    const tt = tarih(t);
+    const etiket = gercek ? `${ayAdi(t)} · gerçek veri` : (p.aylik ? ayAdi(t) : `${tt.yil} sonu`);
+    let ic = `<b>${etiket}</b><br>
+      <span style="color:${MAVI}">■</span> Faiz: %${f(rv, 2)}<br>
+      <span style="color:${TURUNCU}">■</span> ${olcu === "beklenti" ? "Enf. beklentisi" : "Enflasyon"}: %${f(pv, 2)}`;
+    if (t > 0 && kars) ic += `<br><span style="color:var(--soluk)">${kAd}: faiz %${f(kars.r[t], 1)} · enf. %${f(kars.pi[t], 1)}</span>`;
+    if (t > 0 && sokSuz) ic += `<br><span style="color:var(--soluk)">Şok olmasaydı: enf. %${f(sokSuz.pi[t], 1)}</span>`;
+    if (t > 0 && tt.ay === 11 && TCMB[tt.yil] !== undefined) ic += `<br>○ TCMB tahmini: %${f(TCMB[tt.yil], 1)}`;
+    ipucu.innerHTML = ic;
+    ipucu.style.display = "block";
+    const px = x(t) * kutu.width / G.w;
+    ipucu.style.left = (px > kutu.width * 0.6 ? px - ipucu.offsetWidth - 12 : px + 12) + "px";
+    ipucu.style.top = "34px";
+  });
+  yakala.addEventListener("mouseleave", () => { imlec.style.display = "none"; ipucu.style.display = "none"; });
+
+  document.getElementById("cizgiNot").textContent =
+    (H > 0 ? "Gri zeminde son yılların gerçek verisi, sağda simülasyon var. " : "")
+    + "Kesikli yatay çizgiler denge değerleridir. "
+    + (p.aylik ? "Simülasyon noktaları aylıktır." : "Simülasyon noktaları her yılın Aralık değeridir (model aylık hesaplanır).")
+    + (karsTasiyor ? ` Karşılaştırılan dönemin (${kAd}) yolu grafiğin dışına taşıyor; değerleri fareyle üzerine gelince görebilirsiniz.` : "");
+}
+
+// =====================================================================
+// 6) GERİYE DÖNÜK TEST
+//    Enflasyon bilinen dizi; faiz dönemin ilk ayından itibaren
+//    r(t) = ρ·r(t−1) + (1−ρ)·[c + φ·π(t)] ile üretilir.
+// =====================================================================
+const tsvg = document.getElementById("testGrafik");
+const TG = { w: 800, h: 310, sol: 52, sag: 20, ust: 28, alt: 34 };
+
+function testCiz() {
+  document.getElementById("sistemIcerik").style.display = "none";
+  const d = DONEMLER.find(x => x.ad === testDonemKutu.value);
+  const olcu = document.getElementById("testOlcu").value;
+  const pr = d && d[olcu];
+  const icerik = document.getElementById("testIcerik"), yok = document.getElementById("testYok");
+  if (!VERI_VAR || !d || !pr || pr.c === undefined || !d.baslangic) {
+    icerik.style.display = "none"; yok.style.display = "block";
+    yok.innerHTML = !VERI_VAR || !d || !d.baslangic
+      ? '<span class="kotu">Geriye dönük test için gerçek veri gerekir. 12_arayuz_veri.py dosyasını çalıştırın.</span>'
+      : "Bu dönem için bu enflasyon ölçüsüyle yeterli veri yok (beklenti serisi 2015'te başlıyor). Diğer ölçüyü seçin.";
+    return;
+  }
+  icerik.style.display = ""; yok.style.display = "none";
+  if (document.getElementById("testTur").value === "sistem") {
+    icerik.style.display = "none";
+    sistemTestCiz(d, olcu, pr);
+    return;
+  }
+
+  // dönemdeki aylar (seçilen enflasyon ölçüsü dolu olanlar)
+  const sutun = olcu === "beklenti" ? 3 : 2;
+  const aylar = GECMIS.filter(g => g[0] >= d.baslangic && g[0] <= d.bitis && g[1] != null && g[sutun] != null);
+  const gercek = aylar.map(g => g[1]), pi = aylar.map(g => g[sutun]);
+  const model = [gercek[0]];
+  for (let i = 1; i < aylar.length; i++)
+    model.push(pr.rho * model[i - 1] + (1 - pr.rho) * (pr.c + pr.phi * pi[i]));
+  const hatalar = model.map((m, i) => Math.abs(m - gercek[i]));
+  const ort = hatalar.slice(1).reduce((a, b) => a + b, 0) / Math.max(1, hatalar.length - 1);
+  let iMaks = 0; hatalar.forEach((h, i) => { if (h > hatalar[iMaks]) iMaks = i; });
+  const ayStr = k => { const [yy, mm] = k.split("-").map(Number); return `${AYLAR[mm - 1]} ${yy}`; };
+
+  document.getElementById("tOrt").textContent = `${f(ort, 2)} puan`;
+  document.getElementById("tMaks").textContent = `${f(hatalar[iMaks], 2)} puan`;
+  document.getElementById("tMaksAlt").textContent = ayStr(aylar[iMaks][0]);
+  document.getElementById("tPhi").innerHTML = `${f(pr.phi, 2)} <span class="${pr.phi > 1 ? "iyi" : "kotu"}" style="font-size:14px">${pr.phi > 1 ? "> 1" : "< 1"}</span>`;
+  document.getElementById("tPhiAlt").textContent = `ρ = ${f(pr.rho, 3)} · c = ${f(pr.c, 2)}`;
+  document.getElementById("tN").textContent = aylar.length;
+  document.getElementById("tNAlt").textContent = `${ayStr(aylar[0][0])} – ${ayStr(aylar[aylar.length - 1][0])}`;
+
+  // grafik
+  const n = aylar.length;
+  const hepsi = gercek.concat(model, pi);
+  let ymin = Math.min(0, ...hepsi), ymax = Math.max(...hepsi);
+  const adim = guzelAdim(ymax - ymin || 1);
+  ymin = Math.floor(ymin / adim) * adim; ymax = Math.ceil(ymax / adim) * adim;
+  const x = i => TG.sol + (i / Math.max(1, n - 1)) * (TG.w - TG.sol - TG.sag);
+  const y = v => TG.ust + (1 - (v - ymin) / (ymax - ymin)) * (TG.h - TG.ust - TG.alt);
+  let s = "";
+  for (let v = ymin; v <= ymax + adim / 2; v += adim) {
+    s += `<line x1="${TG.sol}" x2="${TG.w - TG.sag}" y1="${y(v)}" y2="${y(v)}" stroke="#e6e5e1"/>`;
+    s += `<text x="${TG.sol - 8}" y="${y(v) + 4}" text-anchor="end">${f(v, 0)}</text>`;
+  }
+  s += `<text x="${TG.sol - 8}" y="${TG.ust - 12}" text-anchor="end">%</text>`;
+  aylar.forEach((g, i) => {
+    const [yy, mm] = g[0].split("-").map(Number);
+    if (mm === 1 || i === 0) {
+      s += `<line x1="${x(i)}" x2="${x(i)}" y1="${TG.h - TG.alt}" y2="${TG.h - TG.alt + 5}" stroke="#b5b4ae"/>`;
+      if (mm === 1 || n < 30) s += `<text x="${x(i)}" y="${TG.h - TG.alt + 19}" text-anchor="middle">${mm === 1 ? yy : AYLAR[mm - 1].slice(0, 3) + " " + yy}</text>`;
+    }
+  });
+  const yol = dizi => dizi.map((v, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join("");
+  s += `<path d="${yol(pi)}" fill="none" stroke="${TURUNCU}" stroke-width="1.5" stroke-opacity=".9"/>`;
+  s += `<path d="${yol(gercek)}" fill="none" stroke="${MAVI}" stroke-width="2.5"/>`;
+  s += `<path d="${yol(model)}" fill="none" stroke="${MAVI}" stroke-width="2" stroke-dasharray="5 3"/>`;
+  s += `<g id="tImlec" style="display:none"><line id="tImCizgi" y1="${TG.ust}" y2="${TG.h - TG.alt}" stroke="#8a8984"/>
+          <circle id="tImG" r="5" fill="${MAVI}" stroke="#fff" stroke-width="2"/>
+          <circle id="tImM" r="5" fill="#fff" stroke="${MAVI}" stroke-width="2"/></g>
+        <rect id="tYakala" x="${TG.sol}" y="${TG.ust}" width="${TG.w - TG.sol - TG.sag}" height="${TG.h - TG.ust - TG.alt}" fill="transparent"/>`;
+  tsvg.innerHTML = s;
+
+  const ip = document.getElementById("testIpucu"), im = document.getElementById("tImlec");
+  document.getElementById("tYakala").addEventListener("mousemove", e => {
+    const kutu = tsvg.getBoundingClientRect();
+    const sx = (e.clientX - kutu.left) * (TG.w / kutu.width);
+    const i = Math.max(0, Math.min(n - 1, Math.round((sx - TG.sol) / (TG.w - TG.sol - TG.sag) * (n - 1))));
+    im.style.display = "";
+    document.getElementById("tImCizgi").setAttribute("x1", x(i));
+    document.getElementById("tImCizgi").setAttribute("x2", x(i));
+    const a = document.getElementById("tImG"), b = document.getElementById("tImM");
+    a.setAttribute("cx", x(i)); a.setAttribute("cy", y(gercek[i]));
+    b.setAttribute("cx", x(i)); b.setAttribute("cy", y(model[i]));
+    ip.innerHTML = `<b>${ayStr(aylar[i][0])}</b><br>Gerçek faiz: %${f(gercek[i], 2)}<br>Model faizi: %${f(model[i], 2)}<br>
+      <span style="color:var(--soluk)">Fark: ${f(model[i] - gercek[i], 2)} puan · enflasyon %${f(pi[i], 1)}</span>`;
+    ip.style.display = "block";
+    const px = x(i) * kutu.width / TG.w;
+    ip.style.left = (px > kutu.width * 0.6 ? px - ip.offsetWidth - 12 : px + 12) + "px";
+    ip.style.top = "8px";
+  });
+  document.getElementById("tYakala").addEventListener("mouseleave", () => { im.style.display = "none"; ip.style.display = "none"; });
+}
+
+// =====================================================================
+// 6b) TAM SİSTEM TESTİ VE β KALİBRASYONU
+//     İki denklem birlikte, dönemin ilk ayından başlayarak çalıştırılır.
+//     ρ, φ, c veriden; β ve R ise geçmişe en iyi uyacak şekilde seçilir.
+// =====================================================================
+let enIyiBeta = null;
+
+function sistemGecmis(aylar, sutun, pr, beta, R) {
+  const d = beta * R;
+  const r = [aylar[0][1]], pi = [aylar[0][sutun]];
+  for (let i = 1; i < aylar.length; i++) {
+    const p = pi[i - 1] + d - beta * (r[i - 1] - pi[i - 1]);
+    r.push(pr.rho * r[i - 1] + (1 - pr.rho) * (pr.c + pr.phi * p));
+    pi.push(p);
+  }
+  return { r, pi };
+}
+
+function hatalar(aylar, sutun, sim) {
+  let kare = 0, mr = 0, mp = 0;
+  const n = aylar.length - 1;
+  for (let i = 1; i < aylar.length; i++) {
+    const er = sim.r[i] - aylar[i][1], ep = sim.pi[i] - aylar[i][sutun];
+    kare += er * er + ep * ep; mr += Math.abs(er); mp += Math.abs(ep);
+  }
+  return isFinite(kare) ? { kare, mr: mr / n, mp: mp / n, rmse: Math.sqrt(kare / (2 * n)) }
+                        : { kare: Infinity, mr: Infinity, mp: Infinity, rmse: Infinity };
+}
+
+function basitCizgi(svgEl, ipucuEl, etiketler, seriler, ipucuYaz, boy = { w: 800, h: 310 }) {
+  const K = { sol: 52, sag: 20, ust: 28, alt: 34 };
+  const n = etiketler.length;
+  const hepsi = seriler.flatMap(sr => sr.v.filter(isFinite));
+  let ymin = Math.min(0, ...hepsi), ymax = Math.max(...hepsi);
+  const adim = guzelAdim(ymax - ymin || 1);
+  ymin = Math.floor(ymin / adim) * adim; ymax = Math.ceil(ymax / adim) * adim;
+  const x = i => K.sol + (i / Math.max(1, n - 1)) * (boy.w - K.sol - K.sag);
+  const y = v => K.ust + (1 - (v - ymin) / (ymax - ymin)) * (boy.h - K.ust - K.alt);
+  let s = "";
+  for (let v = ymin; v <= ymax + adim / 2; v += adim) {
+    s += `<line x1="${K.sol}" x2="${boy.w - K.sag}" y1="${y(v)}" y2="${y(v)}" stroke="#e6e5e1"/>`;
+    s += `<text x="${K.sol - 8}" y="${y(v) + 4}" text-anchor="end">${f(v, Math.abs(adim) < 1 ? 1 : 0)}</text>`;
+  }
+  s += `<text x="${K.sol - 8}" y="${K.ust - 12}" text-anchor="end">%</text>`;
+  etiketler.forEach((g, i) => {
+    const [yy, mm] = g.split("-").map(Number);
+    if (mm === 1 || i === 0) {
+      s += `<line x1="${x(i)}" x2="${x(i)}" y1="${boy.h - K.alt}" y2="${boy.h - K.alt + 5}" stroke="#b5b4ae"/>`;
+      if (mm === 1 || n < 30) s += `<text x="${x(i)}" y="${boy.h - K.alt + 19}" text-anchor="middle">${mm === 1 ? yy : AYLAR[mm - 1].slice(0, 3) + " " + yy}</text>`;
+    }
+  });
+  for (const sr of seriler) {
+    const d = sr.v.map((v, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join("");
+    s += `<path d="${d}" fill="none" stroke="${sr.renk}" stroke-width="${sr.kalin || 2}" ${sr.desen ? `stroke-dasharray="${sr.desen}"` : ""}/>`;
+  }
+  s += `<line class="imc" y1="${K.ust}" y2="${boy.h - K.alt}" stroke="#8a8984" style="display:none"/>
+        <rect class="yak" x="${K.sol}" y="${K.ust}" width="${boy.w - K.sol - K.sag}" height="${boy.h - K.ust - K.alt}" fill="transparent"/>`;
+  svgEl.innerHTML = `<defs><clipPath id="kirp_${svgEl.id}"><rect x="${K.sol}" y="${K.ust}" width="${boy.w - K.sol - K.sag}" height="${boy.h - K.ust - K.alt}"/></clipPath></defs>` + s;
+  svgEl.querySelectorAll("path").forEach(pt => pt.setAttribute("clip-path", `url(#kirp_${svgEl.id})`));
+  const imc = svgEl.querySelector(".imc");
+  svgEl.querySelector(".yak").addEventListener("mousemove", e => {
+    const kutu = svgEl.getBoundingClientRect();
+    const sx = (e.clientX - kutu.left) * (boy.w / kutu.width);
+    const i = Math.max(0, Math.min(n - 1, Math.round((sx - K.sol) / (boy.w - K.sol - K.sag) * (n - 1))));
+    imc.style.display = ""; imc.setAttribute("x1", x(i)); imc.setAttribute("x2", x(i));
+    ipucuEl.innerHTML = ipucuYaz(i); ipucuEl.style.display = "block";
+    const px = x(i) * kutu.width / boy.w;
+    ipucuEl.style.left = (px > kutu.width * 0.6 ? px - ipucuEl.offsetWidth - 12 : px + 12) + "px";
+    ipucuEl.style.top = "8px";
+  });
+  svgEl.querySelector(".yak").addEventListener("mouseleave", () => { imc.style.display = "none"; ipucuEl.style.display = "none"; });
+}
+
+function sistemTestCiz(d, olcu, pr) {
+  document.getElementById("sistemIcerik").style.display = "";
+  const sutun = olcu === "beklenti" ? 3 : 2;
+  const aylar = GECMIS.filter(g => g[0] >= d.baslangic && g[0] <= d.bitis && g[1] != null && g[sutun] != null);
+  const ayStr = k => { const [yy, mm] = k.split("-").map(Number); return `${AYLAR[mm - 1]} ${yy}`; };
+  document.getElementById("sEnfAd").textContent = olcu === "beklenti" ? "Gerçek enflasyon beklentisi" : "Gerçek enflasyon";
+
+  // ızgara araması: her β için en iyi R
+  const BETALAR = [];
+  for (let b = 0.002; b <= 0.3001; b += 0.002) BETALAR.push(+b.toFixed(3));
+  const profil = [];
+  let en = { rmse: Infinity };
+  for (const beta of BETALAR) {
+    let iyi = { rmse: Infinity };
+    for (let R = -10; R <= 20.001; R += 0.25) {
+      const h = hatalar(aylar, sutun, sistemGecmis(aylar, sutun, pr, beta, R));
+      if (h.rmse < iyi.rmse) iyi = { ...h, beta, R };
+    }
+    profil.push(iyi);
+    if (iyi.rmse < en.rmse) en = iyi;
+  }
+  enIyiBeta = isFinite(en.rmse) ? en.beta : null;
+
+  // metrikler
+  const kk = kokler(pr.rho, pr.phi, en.beta), bb = bolge(kk);
+  document.getElementById("sBeta").textContent = enIyiBeta === null ? "—" : f(en.beta, 3);
+  document.getElementById("sBetaAlt").textContent = enIyiBeta === null ? "" : `denge reel faizi R ≈ ${f(en.R, 2)}`;
+  document.getElementById("sHataR").textContent = f(en.mr, 2);
+  document.getElementById("sHataP").textContent = f(en.mp, 2);
+  document.getElementById("sDurum").innerHTML = bb ? `<span class="iyi">✓ Kararlı</span>` : `<span class="kotu">✗ Kararsız</span>`;
+  const ss = sure(kk.mod);
+  document.getElementById("sDurumAlt").textContent = `|λ| = ${f(kk.mod, 4)}` + (isFinite(ss.ay) ? ` · ${ss.tur === "yari" ? "yarı ömür" : "katlanma"} ${f(ss.ay / 12, 1)} yıl` : "");
+
+  // geçmiş karşılaştırma grafiği
+  const sim = sistemGecmis(aylar, sutun, pr, en.beta, en.R);
+  const gr = aylar.map(g => g[1]), gp = aylar.map(g => g[sutun]);
+  basitCizgi(document.getElementById("sistemGrafik"), document.getElementById("sistemIpucu"),
+    aylar.map(g => g[0]),
+    [{ v: gp, renk: TURUNCU, kalin: 2.5 }, { v: sim.pi, renk: TURUNCU, desen: "5 3" },
+     { v: gr, renk: MAVI, kalin: 2.5 }, { v: sim.r, renk: MAVI, desen: "5 3" }],
+    i => `<b>${ayStr(aylar[i][0])}</b><br>
+      <span style="color:${MAVI}">■</span> Faiz: gerçek %${f(gr[i], 1)} · model %${f(sim.r[i], 1)}<br>
+      <span style="color:${TURUNCU}">■</span> Enflasyon: gerçek %${f(gp[i], 1)} · model %${f(sim.pi[i], 1)}`);
+
+  // β'ya göre hata profili
+  const P = { w: 800, h: 230, sol: 52, sag: 20, ust: 30, alt: 34 };
+  const ps = document.getElementById("profilGrafik");
+  const deg = profil.map(h => isFinite(h.rmse) ? h.rmse : null);
+  const sonlu = deg.filter(v => v !== null);
+  if (!sonlu.length) { ps.innerHTML = ""; return; }
+  let ymax = Math.min(Math.max(...sonlu), en.rmse * 6 + 1);
+  const adim = guzelAdim(ymax || 1); ymax = Math.ceil(ymax / adim) * adim;
+  const x = b => P.sol + (b / 0.3) * (P.w - P.sol - P.sag);
+  const y = v => P.ust + (1 - Math.min(v, ymax) / ymax) * (P.h - P.ust - P.alt);
+  let s = "";
+  for (let v = 0; v <= ymax + adim / 2; v += adim) {
+    s += `<line x1="${P.sol}" x2="${P.w - P.sag}" y1="${y(v)}" y2="${y(v)}" stroke="#e6e5e1"/>`;
+    s += `<text x="${P.sol - 8}" y="${y(v) + 4}" text-anchor="end">${f(v, adim < 1 ? 1 : 0)}</text>`;
+  }
+  for (const b of [0, 0.05, 0.10, 0.15, 0.20, 0.25, 0.30])
+    s += `<text x="${x(b)}" y="${P.h - P.alt + 19}" text-anchor="middle">${f(b, 2)}</text>`;
+  s += `<text x="${P.w - P.sag}" y="${P.h - 2}" text-anchor="end">β</text>`;
+  s += `<text x="${P.sol - 8}" y="${P.ust - 14}" text-anchor="start">hata (puan; grafiğin üstüne taşan hatalar kesildi)</text>`;
+  let dd = "", kalem = false;
+  profil.forEach((h, i) => {
+    if (deg[i] === null) { kalem = false; return; }
+    dd += `${kalem ? "L" : "M"}${x(h.beta).toFixed(1)},${y(deg[i]).toFixed(1)}`; kalem = true;
+  });
+  s += `<path d="${dd}" fill="none" stroke="#1d1d1b" stroke-width="2"/>`;
+  s += `<line x1="${x(en.beta)}" x2="${x(en.beta)}" y1="${P.ust}" y2="${P.h - P.alt}" stroke="#0f7b4f" stroke-dasharray="4 3"/>`;
+  s += `<circle cx="${x(en.beta)}" cy="${y(en.rmse)}" r="6" fill="#0f7b4f" stroke="#fff" stroke-width="2"/>`;
+  s += `<text x="${x(en.beta) + 8}" y="${y(en.rmse) - 8}" style="fill:#0f7b4f;font-weight:600">en iyi β = ${f(en.beta, 3)}</text>`;
+  s += `<line class="pim" y1="${P.ust}" y2="${P.h - P.alt}" stroke="#8a8984" style="display:none"/>
+        <rect class="pyak" x="${P.sol}" y="${P.ust}" width="${P.w - P.sol - P.sag}" height="${P.h - P.ust - P.alt}" fill="transparent"/>`;
+  ps.innerHTML = s;
+  const pip = document.getElementById("profilIpucu"), pim = ps.querySelector(".pim");
+  ps.querySelector(".pyak").addEventListener("mousemove", e => {
+    const kutu = ps.getBoundingClientRect();
+    const sx = (e.clientX - kutu.left) * (P.w / kutu.width);
+    let i = Math.round(((sx - P.sol) / (P.w - P.sol - P.sag) * 0.3 - 0.002) / 0.002);
+    i = Math.max(0, Math.min(profil.length - 1, i));
+    const h = profil[i];
+    pim.style.display = ""; pim.setAttribute("x1", x(h.beta)); pim.setAttribute("x2", x(h.beta));
+    pip.innerHTML = `<b>β = ${f(h.beta, 3)}</b><br>Ortalama hata: ${f(h.rmse, 2)} puan<br><span style="color:var(--soluk)">faiz ${f(h.mr, 2)} · enflasyon ${f(h.mp, 2)}</span>`;
+    pip.style.display = "block";
+    const px = x(h.beta) * kutu.width / P.w;
+    pip.style.left = (px > kutu.width * 0.6 ? px - pip.offsetWidth - 12 : px + 12) + "px";
+    pip.style.top = "8px";
+  });
+  ps.querySelector(".pyak").addEventListener("mouseleave", () => { pim.style.display = "none"; pip.style.display = "none"; });
+
+  // profil yorumu: en iyiye yakın (%10 içinde) β aralığı
+  const yakin = profil.filter(h => h.rmse <= en.rmse * 1.10).map(h => h.beta);
+  const alt = Math.min(...yakin), ust = Math.max(...yakin);
+  document.getElementById("profilNot").textContent =
+    `Eğrinin en alçak noktası geçmişe en iyi uyan β'dır. Hatası en iyiye %10'dan yakın olan β'lar ${f(alt, 3)} ile ${f(ust, 3)} arasında. `
+    + ((ust - alt) > 0.1 ? "Bu aralık geniş: veri β'yı net olarak belirleyemiyor, sonucu temkinle kullanın."
+                         : "Bu aralık dar: veri β'yı görece net belirliyor.");
+  document.getElementById("betaAktarNot").textContent = "";
+}
+
+document.getElementById("betaAktar").addEventListener("click", () => {
+  if (enIyiBeta === null) return;
+  ayarla("beta", enIyiBeta);
+  document.getElementById("betaAktarNot").textContent =
+    `β = ${f(enIyiBeta, 3)} senaryoya aktarıldı. Yukarıdaki simülasyon grafiği bu β ile güncellendi.`;
+});
+
+// =====================================================================
+// 7) KARARLILIK HARİTASI (canvas)
+// =====================================================================
+const tuval = document.getElementById("harita"), ctx = tuval.getContext("2d");
+const H = { sol: 70, sag: 20, ust: 20, alt: 60, phiMin: -1, phiMax: 3.5, rhoMin: 0, rhoMax: 1 };
+const RENK = [[220, 218, 212], [238, 244, 252], [223, 243, 234]];
+
+function haritaCiz(p, kPr) {
+  const W = tuval.width, Hh = tuval.height;
+  const gw = W - H.sol - H.sag, gh = Hh - H.ust - H.alt;
+  ctx.clearRect(0, 0, W, Hh);
+  ctx.fillStyle = "#fcfcfb"; ctx.fillRect(0, 0, W, Hh);
+
+  const img = ctx.createImageData(gw, gh);
+  for (let j = 0; j < gh; j++) {
+    const rho = H.rhoMax - (j / gh) * (H.rhoMax - H.rhoMin);
+    for (let i = 0; i < gw; i++) {
+      const phi = H.phiMin + (i / gw) * (H.phiMax - H.phiMin);
+      const c = RENK[bolge(kokler(Math.min(rho, 0.9999), phi, p.beta))];
+      const o = (j * gw + i) * 4;
+      img.data[o] = c[0]; img.data[o + 1] = c[1]; img.data[o + 2] = c[2]; img.data[o + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, H.sol, H.ust);
+
+  const X = phi => H.sol + (phi - H.phiMin) / (H.phiMax - H.phiMin) * gw;
+  const Y = rho => H.ust + (1 - (rho - H.rhoMin) / (H.rhoMax - H.rhoMin)) * gh;
+
+  ctx.fillStyle = "#52514e"; ctx.font = "22px system-ui, sans-serif";
+  ctx.textAlign = "center";
+  for (let v = -1; v <= 3; v++) ctx.fillText(String(v), X(v), Hh - H.alt + 28);
+  ctx.fillText("φ: enflasyona tepki", H.sol + gw / 2, Hh - 8);
+  ctx.textAlign = "right";
+  for (let v = 0; v <= 1.001; v += 0.2) ctx.fillText(f(v, 1), H.sol - 10, Y(v) + 7);
+  ctx.save(); ctx.translate(20, H.ust + gh / 2); ctx.rotate(-Math.PI / 2);
+  ctx.textAlign = "center"; ctx.fillText("ρ: faiz yumuşatma", 0, 0); ctx.restore();
+
+  ctx.strokeStyle = "#1d1d1b"; ctx.lineWidth = 2; ctx.setLineDash([8, 6]);
+  ctx.beginPath(); ctx.moveTo(X(1), H.ust); ctx.lineTo(X(1), H.ust + gh); ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillStyle = "#1d1d1b"; ctx.textAlign = "left";
+  ctx.fillText("φ = 1", X(1) + 8, H.ust + gh - 10);
+
+  // karşılaştırılan dönem: içi boş halka
+  if (kPr && kPr.phi >= H.phiMin && kPr.phi <= H.phiMax) {
+    ctx.beginPath(); ctx.arc(X(kPr.phi), Y(kPr.rho), 10, 0, 2 * Math.PI);
+    ctx.lineWidth = 4; ctx.strokeStyle = "#1d1d1b"; ctx.setLineDash([5, 4]); ctx.stroke(); ctx.setLineDash([]);
+  }
+  // seçili nokta
+  if (p.phi >= H.phiMin && p.phi <= H.phiMax) {
+    ctx.beginPath(); ctx.arc(X(p.phi), Y(p.rho), 10, 0, 2 * Math.PI);
+    ctx.fillStyle = "#1d1d1b"; ctx.fill();
+    ctx.lineWidth = 4; ctx.strokeStyle = "#fff"; ctx.stroke();
+  }
+}
+
+tuval.addEventListener("click", e => {
+  const kutu = tuval.getBoundingClientRect();
+  const px = (e.clientX - kutu.left) * tuval.width / kutu.width;
+  const py = (e.clientY - kutu.top) * tuval.height / kutu.height;
+  const gw = tuval.width - H.sol - H.sag, gh = tuval.height - H.ust - H.alt;
+  const phi = H.phiMin + (px - H.sol) / gw * (H.phiMax - H.phiMin);
+  const rho = H.rhoMax - (py - H.ust) / gh * (H.rhoMax - H.rhoMin);
+  if (phi < H.phiMin || phi > H.phiMax || rho < 0 || rho > 1) return;
+  deger.phi = Math.round(phi * 100) / 100;
+  ayarla("rho", Math.min(0.999, Math.round(rho * 1000) / 1000));
+  ayarla("phi", deger.phi);
+});
+
+// =====================================================================
+// 8) CSV İNDİRME (Excel'de açılır: noktalı virgül ayraç, virgüllü ondalık)
+// =====================================================================
+document.getElementById("indir").addEventListener("click", () => {
+  if (!son) return;
+  const { p, sim, sokSuz, kars, kAd } = son;
+  const sayi = v => (v == null || !isFinite(v)) ? "" : v.toFixed(4).replace(".", ",");
+  const baslik = ["Ay", "Faiz (%)", olcu === "beklenti" ? "Enflasyon beklentisi (%)" : "Enflasyon (%)"];
+  if (kars) baslik.push(`${kAd} faiz (%)`, `${kAd} enflasyon (%)`);
+  if (sokSuz) baslik.push("Şoksuz faiz (%)", "Şoksuz enflasyon (%)");
+  const satirlar = [
+    `# Faiz–Enflasyon Simülatörü · ölçü: ${olcu === "beklenti" ? "beklenen enflasyon" : "gerçekleşen enflasyon"} · dönem: ${secilenDonem || "elle"} · ρ=${p.rho} · φ=${p.phi} · β=${p.beta} · π*=${p.piY} · R=${p.R}`,
+    baslik.join(";"),
+  ];
+  for (let t = 0; t <= p.N; t++) {
+    const sat = [ayKodu(t), sayi(sim.r[t]), sayi(sim.pi[t])];
+    if (kars) sat.push(sayi(kars.r[t]), sayi(kars.pi[t]));
+    if (sokSuz) sat.push(sayi(sokSuz.r[t]), sayi(sokSuz.pi[t]));
+    satirlar.push(sat.join(";"));
+  }
+  const blob = new Blob(["﻿" + satirlar.join("\r\n")], { type: "text/csv;charset=utf-8" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `simulasyon_${(secilenDonem || "elle").replace(/[^0-9a-zA-ZğüşıöçĞÜŞİÖÇ]+/g, "_")}_${p.yilSonu}.csv`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+});
+
+donemUygula();
+testCiz();
+</script>
+</body>
+</html>

@@ -1,0 +1,9 @@
+# EVDS API anahtarı (kişisel, depoya eklenmez)
+anahtar.txt
+
+# Veri tabanları (veriler 01_veri_cek.py ile yeniden çekilebilir)
+*.db
+
+# Python geçici dosyaları
+__pycache__/
+*.pyc
